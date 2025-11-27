@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Geometry Jumper</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Use Inter font -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117; /* Dark background */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+        #gameCanvas {
+            border: 4px solid #4ade80; /* Green border */
+            background-color: #161b22; /* Slightly lighter dark background for the game area */
+            box-shadow: 0 0 20px rgba(74, 222, 128, 0.5);
+            /* Ensure canvas is flexible but has a max size */
+            max-width: 90vw;
+            max-height: 60vh;
+            border-radius: 12px;
+        }
+        .text-glow {
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+        }
+        .button-style {
+            transition: all 0.15s ease-in-out;
+            box-shadow: 0 4px #15803d;
+        }
+        .button-style:hover {
+            box-shadow: 0 2px #15803d;
+            transform: translateY(2px);
+        }
+        .button-style:active {
+            box-shadow: none;
+            transform: translateY(4px);
+        }
+        .shape-button {
+            border: 3px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .shape-button.selected {
+            border-color: #4ade80;
+            box-shadow: 0 0 15px #4ade80;
+            transform: scale(1.1);
+        }
+        .high-score {
+            text-shadow: 0 0 5px #f1c40f;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="flex flex-col items-center p-6 bg-[#21262d] rounded-2xl shadow-2xl border border-[#30363d] w-full max-w-xl mx-4 relative">
+        <h1 class="text-3xl font-bold text-green-400 mb-4 text-glow">Geometry Jumper</h1>
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+        
+        <div id="controls" class="mt-6 flex flex-col sm:flex-row items-center justify-between w-full">
+            <div class="flex space-x-4 mb-4 sm:mb-0">
+                <p id="scoreDisplay" class="text-xl font-mono text-white">Score: 0</p>
+                <!-- NEW: Level Display -->
+                <p id="levelDisplay" class="text-xl font-mono text-yellow-400">Level: 1</p>
+                <!-- NEW: High Score Display -->
+                <p id="highScoreDisplay" class="text-xl font-mono text-pink-400 high-score">High Score: 0</p>
+            </div>
+            
+            <div class="flex">
+                <button id="startButton" class="button-style bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-6 rounded-lg focus:outline-none focus:ring-4 focus:ring-green-500/50">
+                    Start Game (SPACE)
+                </button>
+            </div>
+        </div>
+        
+        <!-- INSTRUCTION BANNER reflecting the new challenge mode -->
+        <div class="mt-4 p-2 bg-purple-900/50 text-purple-300 rounded-lg text-sm text-center border border-purple-700 w-full">
+            **CHALLENGE MODE:** Exactly 4 **PURPLE WALLS** with required **RED ORBS** per level!
+        </div>
+
+        <!-- MAIN MENU (Handles Shapes and Levels) -->
+        <div id="mainMenu" class="absolute inset-0 bg-black bg-opacity-90 flex items-center justify-center rounded-2xl hidden" style="backdrop-filter: blur(5px);">
+            <div class="bg-[#1f2937] p-8 rounded-xl shadow-2xl text-center border-t-4 border-green-500 w-11/12 max-w-3xl">
+                <h2 class="text-3xl font-bold text-green-400 mb-6">Game Settings (ESC to Close)</h2>
+                
+                <!-- Level Selector Panel -->
+                <div class="mb-8 border border-gray-600 p-4 rounded-lg bg-[#30363d]">
+                    <h3 class="text-xl text-yellow-400 mb-3">Jump to Level (1-100)</h3>
+                    <div class="flex justify-center items-center space-x-3">
+                        <input type="number" id="levelInput" min="1" max="100" value="1" class="w-20 text-center p-2 rounded-lg bg-[#161b22] text-white border border-gray-500 focus:border-green-400 focus:ring-green-400">
+                        <button id="levelSelectButton" class="button-style bg-yellow-500 hover:bg-yellow-600 text-black font-bold py-2 px-4 rounded-lg">
+                            Go!
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Shape Selection Panel -->
+                <h3 class="text-xl text-green-400 mb-4">Select Your Jumper Shape</h3>
+                <div id="shapeOptions" class="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-8">
+                    <!-- Shapes will be drawn here -->
+                </div>
+
+                <button id="menuCloseButton" class="button-style bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-6 rounded-lg focus:outline-none focus:ring-4 focus:ring-green-500/50">
+                    Close Menu
+                </button>
+            </div>
+        </div>
+        
+        <!-- Game Over Message Box (Existing) -->
+        <div id="messageBox" class="absolute inset-0 bg-black bg-opacity-70 flex items-center justify-center rounded-2xl hidden" style="backdrop-filter: blur(5px);">
+            <div class="bg-[#1f2937] p-8 rounded-xl shadow-2xl text-center border-t-4 border-red-500">
+                <h2 id="messageTitle" class="text-3xl font-bold text-red-400 mb-4">Game Over!</h2>
+                <p id="messageText" class="text-xl text-white mb-6">Your score: 0</p>
+                <button id="restartButton" class="button-style bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-6 rounded-lg focus:outline-none focus:ring-4 focus:ring-red-500/50">
+                    Try Again
+                </button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    // --- GAME CONSTANTS AND INITIALIZATION ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreDisplay = document.getElementById('scoreDisplay');
+    const levelDisplay = document.getElementById('levelDisplay'); 
+    const highScoreDisplay = document.getElementById('highScoreDisplay'); // NEW
+    const startButton = document.getElementById('startButton');
+    const messageBox = document.getElementById('messageBox');
+    const messageTitle = document.getElementById('messageTitle');
+    const messageText = document.getElementById('messageText');
+    const restartButton = document.getElementById('restartButton');
+    const mainMenu = document.getElementById('mainMenu'); 
+    const menuCloseButton = document.getElementById('menuCloseButton'); 
+    const shapeOptionsContainer = document.getElementById('shapeOptions'); 
+    const levelInput = document.getElementById('levelInput'); 
+    const levelSelectButton = document.getElementById('levelSelectButton'); 
+
+    // Player properties
+    const player = {
+        size: 40,
+        x: 50,
+        y: canvas.height - 40,
+        color: '#4ade80', // Tailwind green-400
+        velocityY: 0,
+        gravity: 0.8,
+        jumpPower: -17,     // Normal jump (can clear up to ~180px obstacles)
+        superJumpPower: -28, // Super jump
+        isJumping: false,
+        isDead: true, 
+        shape: 'square', 
+    };
+    
+    // Orb/Super Jump Constants
+    const ORB_SIZE = 30;
+    const ORB_COLOR = '#ff0000'; // Red
+    const OBSTACLE_FRONT_DISTANCE = 50; // Orb is 50px in front of the obstacle
+
+    // NEW CHALLENGE MODE VARIABLES
+    const TALL_OBSTACLES_PER_LEVEL = 4;        // Generate exactly 4 tall, orb-required obstacles
+    const TALL_OBSTACLE_SPACING_MIN = 3;      // Minimum small obstacles between two tall ones
+
+    // Available Shapes for the menu
+    const SHAPES = ['square', 'circle', 'triangle', 'ellipse', 'semicircle', 'crescent', 'star', 'heart', 'arrow', 'cross'];
+
+    // --- LEVEL DATA (Defines 10 patterns for 100 levels) ---
+    // Note: Max heights are used for random SMALL obstacle generation now, but TALL obstacles are fixed at 200px.
+    const LEVEL_PATTERNS = [
+        { id: 0, minHeight: 40, maxHeight: 40, minWidth: 20, maxWidth: 20, minInterval: 90, maxInterval: 120, name: "Steady Start" },
+        { id: 1, minHeight: 20, maxHeight: 80, minWidth: 20, maxWidth: 20, minInterval: 80, maxInterval: 100, name: "Mixed Heights" },
+        { id: 2, minHeight: 60, maxHeight: 150, minWidth: 40, maxWidth: 40, minInterval: 100, maxInterval: 130, name: "Wide Walls (Orb Challenge)" }, 
+        { id: 3, minHeight: 30, maxHeight: 50, minWidth: 15, maxWidth: 15, minInterval: 50, maxInterval: 70, name: "Quick Jumps" },
+        { id: 4, minHeight: 70, maxHeight: 180, minWidth: 15, maxWidth: 25, minInterval: 70, maxInterval: 90, name: "High Spikes (Orb Challenge)" }, 
+        { id: 5, minHeight: 30, maxHeight: 60, minWidth: 10, maxWidth: 10, minInterval: 60, maxInterval: 80, name: "Tight Squeeze" },
+        { id: 6, minHeight: 50, maxHeight: 50, minWidth: 25, maxWidth: 35, minInterval: 120, maxInterval: 150, name: "Distant Steps" },
+        { id: 7, minHeight: 20, maxHeight: 40, minWidth: 10, maxWidth: 20, minInterval: 40, maxInterval: 60, name: "Speed Blitz" },
+        { id: 8, minHeight: 10, maxHeight: 180, minWidth: 20, maxWidth: 20, minInterval: 70, maxInterval: 90, name: "Vertical Chaos (Orb Challenge)" }, 
+        { id: 9, minHeight: 10, maxHeight: 80, minWidth: 10, maxWidth: 40, minInterval: 50, maxInterval: 120, name: "The Gauntlet" },
+    ];
+    // -----------------------------------------------------------------
+
+    // Game state variables
+    let obstacles = [];
+    let gameSpeed = 5;
+    let score = 0;
+    let highScore = 0; // NEW: Track high score
+    let gameLoopInterval;
+    let obstacleGenerationTimer = 0;
+    let isSpacePressed = false; 
+    let isMenuOpen = false; 
+    let currentLevel = 1; 
+    let currentPattern = LEVEL_PATTERNS[0]; 
+
+    // NEW GAME STATE TRACKING
+    let tallObstaclesGenerated = 0; 
+    let smallObstaclesSinceTall = 0; 
+
+    // --- Variables for visual feedback ---
+    let defaultBackgroundColor = '#161b22'; 
+    let backgroundColor = defaultBackgroundColor; 
+    const FLASH_COLORS = ['#3498db', '#e74c3c', '#2ecc71', '#f1c40f', '#9b59b6', '#1abc9c']; 
+    let feedbackText = ''; 
+    let feedbackTimer = 0; 
+    const FEEDBACK_DURATION = 30; 
+    const POSITIVE_MESSAGES = ["Awesome!", "Good Job!", "YES!", "Cool!", "Nice Jump!", "Nailed It!"];
+    // ------------------------------------------
+    
+    // --- LOCAL STORAGE FUNCTIONS (NEW) ---
+    const STORAGE_KEY = 'geometryJumperSave';
+
+    function saveGameData() {
+        try {
+            // NOTE: Using localStorage as requested, which saves data locally in the browser.
+            const data = {
+                highScore: highScore,
+                playerShape: player.shape,
+                lastLevel: currentLevel // Save the level for next time
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        } catch (e) {
+            console.error("Could not save game data to Local Storage:", e);
+        }
+    }
+
+    function loadGameData() {
+        try {
+            const savedData = localStorage.getItem(STORAGE_KEY);
+            if (savedData) {
+                const data = JSON.parse(savedData);
+                
+                highScore = data.highScore || 0;
+                player.shape = data.playerShape || 'square';
+                currentLevel = data.lastLevel || 1;
+                
+                highScoreDisplay.textContent = `High Score: ${highScore}`;
+                levelInput.value = currentLevel;
+            }
+        } catch (e) {
+            console.warn("Could not load game data from Local Storage:", e);
+        }
+    }
+
+    // --- GAME FUNCTIONS ---
+
+    // 1. Level Management 
+    function loadLevel(levelNum) {
+        currentLevel = Math.min(100, Math.max(1, levelNum)); 
+        const patternIndex = (currentLevel - 1) % LEVEL_PATTERNS.length;
+        currentPattern = LEVEL_PATTERNS[patternIndex];
+        
+        const BASE_SPEED = 5;
+        const speedIncrease = Math.floor((currentLevel - 1) / 5) * 0.1;
+        gameSpeed = BASE_SPEED + speedIncrease;
+
+        score = 0;
+        levelDisplay.textContent = `Level: ${currentLevel}`;
+        
+        // Reset challenge counters
+        tallObstaclesGenerated = 0;
+        smallObstaclesSinceTall = 0;
+
+        feedbackText = `LEVEL ${currentLevel}`;
+        if (currentLevel > 1) {
+            feedbackText += ` - ${currentPattern.name}`;
+        }
+        feedbackTimer = FEEDBACK_DURATION * 2; 
+        backgroundColor = '#f1c40f';
+    }
+
+    function checkLevelUp(currentScore) {
+        if (currentScore > 0 && currentScore % 10 === 0 && currentLevel < 100) {
+            loadLevel(currentLevel + 1);
+            score = 0; 
+            saveGameData(); // Save game data when leveling up
+        }
+    }
+
+    // 2. Player (Shape) functions 
+    function drawPlayer() {
+        // Drawing logic remains the same, used for both player and menu preview
+        const drawContext = arguments[0] || ctx;
+        const playerSize = arguments[1] || player.size;
+        const playerX = arguments[2] || player.x;
+        const playerY = arguments[3] || player.y;
+        const shapeToDraw = arguments[4] || player.shape;
+        
+        drawContext.fillStyle = player.color;
+        drawContext.strokeStyle = 'white';
+        drawContext.lineWidth = 3;
+        drawContext.beginPath(); 
+
+        const center_x = playerX + playerSize / 2;
+        const center_y = playerY + playerSize / 2;
+
+        switch (shapeToDraw) {
+            case 'circle':
+                const radius = playerSize / 2;
+                drawContext.arc(center_x, center_y, radius, 0, Math.PI * 2, false);
+                break;
+            case 'triangle':
+                drawContext.moveTo(playerX, playerY + playerSize); 
+                drawContext.lineTo(playerX + playerSize / 2, playerY); 
+                drawContext.lineTo(playerX + playerSize, playerY + playerSize);
+                drawContext.closePath();
+                break;
+            case 'ellipse':
+                drawContext.ellipse(center_x, center_y, playerSize * 0.4, playerSize * 0.5, 0, 0, Math.PI * 2);
+                break;
+            case 'semicircle':
+                drawContext.arc(center_x, playerY + playerSize, playerSize / 2, Math.PI, 0, false);
+                drawContext.closePath();
+                break;
+            case 'crescent':
+                const crescent_r = playerSize / 2;
+                drawContext.arc(center_x, center_y, crescent_r, 0.5 * Math.PI, 1.5 * Math.PI, false);
+                drawContext.arc(center_x - playerSize * 0.15, center_y, crescent_r * 0.8, 1.5 * Math.PI, 0.5 * Math.PI, true);
+                drawContext.closePath();
+                break;
+            case 'star':
+                const numPoints = 5;
+                const outerRadius = playerSize / 2;
+                const innerRadius = outerRadius / 2.5;
+
+                for (let i = 0; i < numPoints * 2; i++) {
+                    const r = (i % 2 == 0) ? outerRadius : innerRadius;
+                    const angle = Math.PI * i / numPoints - Math.PI / 2;
+                    const x = center_x + r * Math.cos(angle);
+                    const y = center_y + r * Math.sin(angle);
+                    if (i === 0) {
+                        drawContext.moveTo(x, y);
+                    } else {
+                        drawContext.lineTo(x, y);
+                    }
+                }
+                drawContext.closePath();
+                break;
+            case 'heart':
+                const h_size = playerSize * 0.8;
+                drawContext.moveTo(center_x, center_y + h_size * 0.4);
+                drawContext.bezierCurveTo(
+                    center_x + h_size * 0.7, center_y - h_size * 0.4,
+                    center_x, center_y - h_size * 1.0,
+                    center_x, center_y - h_size * 0.5
+                );
+                drawContext.bezierCurveTo(
+                    center_x, center_y - h_size * 1.0,
+                    center_x - h_size * 0.7, center_y - h_size * 0.4,
+                    center_x, center_y + h_size * 0.4
+                );
+                drawContext.closePath();
+                break;
+            case 'arrow':
+                drawContext.moveTo(center_x - playerSize * 0.4, center_y);
+                drawContext.lineTo(center_x - playerSize * 0.2, center_y - playerSize * 0.2);
+                drawContext.lineTo(center_x + playerSize * 0.4, center_y - playerSize * 0.2);
+                drawContext.lineTo(center_x + playerSize * 0.4, center_y + playerSize * 0.2);
+                drawContext.lineTo(center_x - playerSize * 0.2, center_y + playerSize * 0.2);
+                drawContext.lineTo(center_x - playerSize * 0.4, center_y);
+                drawContext.closePath();
+                break;
+            case 'cross':
+                drawContext.fillRect(center_x - playerSize / 2, center_y - playerSize * 0.15, playerSize, playerSize * 0.3);
+                drawContext.fillRect(center_x - playerSize * 0.15, center_y - playerSize / 2, playerSize * 0.3, playerSize);
+                drawContext.closePath();
+                drawContext.fill();
+                drawContext.beginPath();
+                drawContext.rect(playerX, playerY, playerSize, playerSize);
+                drawContext.stroke();
+                return;
+            case 'square':
+            default:
+                drawContext.fillRect(playerX, playerY, playerSize, playerSize);
+                drawContext.strokeRect(playerX, playerY, playerSize, playerSize);
+                return;
+        }
+
+        drawContext.fill();
+        drawContext.stroke();
+    }
+
+    function updatePlayer() {
+        if (player.isDead) return;
+
+        player.velocityY += player.gravity;
+        player.y += player.velocityY;
+
+        const groundLevel = canvas.height - player.size;
+        if (player.y >= groundLevel) {
+            player.y = groundLevel;
+            player.velocityY = 0;
+            player.isJumping = false;
+        }
+    }
+
+    // Function for jump. 'isSuper' flag determines power.
+    function jump(isSuper = false) {
+        if (!player.isJumping && !player.isDead && !isMenuOpen) {
+            player.isJumping = true;
+            player.velocityY = isSuper ? player.superJumpPower : player.jumpPower;
+
+            if (isSuper) {
+                // Visual feedback for super jump execution
+                backgroundColor = '#3498db'; // Brighter blue flash
+                feedbackText = 'SUPER JUMP!';
+                feedbackTimer = 20; 
+            }
+        }
+    }
+
+    // Handler for all jump attempts (click, tap, spacebar)
+    function handleJumpAttempt() {
+        // Just perform a normal jump or start the game
+        if (player.isDead) {
+            startGame();
+        } else {
+            jump();
+        }
+    }
+
+
+    // 3. Obstacle functions 
+    function createObstacle() {
+        const { minHeight, maxHeight, minWidth, maxWidth, minInterval, maxInterval } = currentPattern;
+
+        let height, width, obstacleColor, shouldHaveOrb;
+
+        // Logic to determine if it's time for a mandatory tall, orb-required obstacle
+        const isTimeForTall = tallObstaclesGenerated < TALL_OBSTACLES_PER_LEVEL && 
+                             smallObstaclesSinceTall >= TALL_OBSTACLE_SPACING_MIN;
+
+        if (isTimeForTall) {
+            // TALL OBSTACLE (Mandatory Super Jump Orb)
+            height = 200; // Fixed height, impossible to clear with normal jump
+            width = Math.random() * (maxWidth - minWidth) + minWidth;
+            obstacleColor = '#6b21a8'; // Purple for clarity
+            shouldHaveOrb = true;
+            
+            tallObstaclesGenerated++;
+            smallObstaclesSinceTall = 0; // Reset spacing counter
+            
+        } else {
+            // SMALL/NORMAL OBSTACLE (No Orb, can be cleared with normal jump)
+            const maxSmallHeight = 80; // Cap height for small obstacles
+            height = Math.random() * (Math.min(maxHeight, maxSmallHeight) - minHeight) + minHeight;
+            width = Math.random() * (maxWidth - minWidth) + minWidth;
+            obstacleColor = '#f87171'; // Red
+            shouldHaveOrb = false;
+            
+            // Only count if we haven't hit the target of 4 tall obstacles yet.
+            if (tallObstaclesGenerated < TALL_OBSTACLES_PER_LEVEL) {
+                 smallObstaclesSinceTall++;
+            }
+        }
+
+        const newObstacle = {
+            x: canvas.width,
+            y: canvas.height - height,
+            width: width,
+            height: height,
+            color: obstacleColor,
+            orb: null, // Default: no orb
+        };
+        
+        if (shouldHaveOrb) {
+            // Orb is placed near the ground
+            const orb_x_pos = newObstacle.x - OBSTACLE_FRONT_DISTANCE;
+            const orb_y_pos = canvas.height - ORB_SIZE; 
+
+            newObstacle.orb = {
+                x: orb_x_pos,
+                y: orb_y_pos, 
+                size: ORB_SIZE,
+                color: ORB_COLOR, // Red color
+                used: false, 
+            };
+        }
+
+        obstacles.push(newObstacle);
+
+        const randomInterval = Math.floor(Math.random() * (maxInterval - minInterval)) + minInterval;
+        obstacleGenerationTimer = -randomInterval;
+    }
+
+    function drawObstacles() {
+        obstacles.forEach(obstacle => {
+            // 1. Draw the main obstacle body
+            ctx.fillStyle = obstacle.color;
+            ctx.fillRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+
+            // 2. Draw the Orb if it exists
+            if (obstacle.orb && !obstacle.orb.used) {
+                const orb = obstacle.orb;
+                
+                // Update orb x-position (since it moves with the obstacle)
+                orb.x = obstacle.x - OBSTACLE_FRONT_DISTANCE; 
+
+                // Draw the Orb (Circle)
+                ctx.fillStyle = orb.color;
+                ctx.beginPath();
+                ctx.arc(orb.x + ORB_SIZE / 2, orb.y + ORB_SIZE / 2, ORB_SIZE / 2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Add a glow effect
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 2;
+                ctx.shadowColor = orb.color;
+                ctx.shadowBlur = 10;
+                ctx.stroke();
+                
+                // Reset shadow/blur for other elements
+                ctx.shadowBlur = 0;
+            }
+        });
+    }
+
+    function updateObstacles() {
+        obstacles.forEach(obstacle => {
+            obstacle.x -= gameSpeed;
+        });
+
+        obstacles = obstacles.filter(obstacle => {
+            // Scoring logic
+            if (obstacle.x + obstacle.width < player.x && !obstacle.passed) {
+                obstacle.passed = true; 
+                score++;
+                scoreDisplay.textContent = `Score: ${score}`;
+                
+                // Check if we beat the high score
+                if (score > highScore) {
+                    highScore = score;
+                    highScoreDisplay.textContent = `High Score: ${highScore}`;
+                    saveGameData(); // Save new high score immediately
+                }
+
+                checkLevelUp(score);
+
+                const randomColorIndex = Math.floor(Math.random() * FLASH_COLORS.length);
+                backgroundColor = FLASH_COLORS[randomColorIndex];
+                
+                const randomMessageIndex = Math.floor(Math.random() * POSITIVE_MESSAGES.length);
+                feedbackText = POSITIVE_MESSAGES[randomMessageIndex];
+                feedbackTimer = FEEDBACK_DURATION; 
+            }
+            // Filter logic: keep obstacle until it and its potential orb are off screen
+            return obstacle.x + obstacle.width > -OBSTACLE_FRONT_DISTANCE - ORB_SIZE; 
+        });
+
+        obstacleGenerationTimer++;
+        if (obstacleGenerationTimer >= 0) {
+            createObstacle();
+        }
+    }
+
+    // 4. Collision and Game State functions 
+    function checkCollision() {
+        let collisionDetected = false;
+
+        for (const obstacle of obstacles) {
+            // Player's bounding box
+            const p_left = player.x;
+            const p_right = player.x + player.size;
+            const p_top = player.y;
+            const p_bottom = player.y + player.size;
+
+            // 1. Check Lethal Collision (Main Obstacle Body)
+            const o_left = obstacle.x;
+            const o_right = obstacle.x + obstacle.width;
+            const o_top = obstacle.y;
+            const o_bottom = canvas.height;
+
+            if (p_right > o_left && p_left < o_right && p_bottom > o_top && p_top < o_bottom) {
+                collisionDetected = true;
+                break; 
+            }
+
+            // 2. Check Orb Collision (Super Jump Trigger)
+            if (obstacle.orb && !obstacle.orb.used) {
+                const orb = obstacle.orb;
+
+                // Orb's bounding box
+                const orb_left = orb.x;
+                const orb_right = orb.x + orb.size;
+                const orb_top = orb.y;
+                const orb_bottom = orb.y + orb.size;
+                
+                // AABB Collision check between player and orb
+                const playerHitsOrb = p_right > orb_left && p_left < orb_right && 
+                                     p_bottom > orb_top && p_top < orb_bottom;
+
+                if (playerHitsOrb) {
+                    // Trigger super jump!
+                    jump(true);
+                    
+                    // Mark orb as used so it only gives one bounce
+                    orb.used = true;
+                    
+                    // The collision is handled by bouncing, not death.
+                    collisionDetected = false;
+                    break;
+                }
+            }
+        }
+
+        return collisionDetected;
+    }
+
+    function gameOver() {
+        player.isDead = true;
+        cancelAnimationFrame(gameLoopInterval); 
+
+        // Update and save high score if current score is better
+        if (score > highScore) {
+            highScore = score;
+            highScoreDisplay.textContent = `High Score: ${highScore}`;
+        }
+        saveGameData(); // Save high score and level
+
+        messageTitle.textContent = 'Game Over!';
+        messageText.textContent = `You crashed on Level ${currentLevel} with a score of ${score} in this segment!`;
+        messageBox.classList.remove('hidden');
+
+        obstacles = [];
+        isSpacePressed = false; 
+    }
+
+    function startGame(levelToLoad = currentLevel) {
+        if (isMenuOpen) closeMainMenu(); 
+        messageBox.classList.add('hidden');
+        player.isDead = false;
+        player.y = canvas.height - player.size;
+        player.velocityY = 0;
+        player.isJumping = false;
+        
+        loadLevel(levelToLoad); 
+        obstacles = [];
+        obstacleGenerationTimer = 0;
+        
+        gameLoopInterval = requestAnimationFrame(gameLoop); 
+    }
+
+    function resetGame() {
+        if (gameLoopInterval) {
+            cancelAnimationFrame(gameLoopInterval);
+        }
+        
+        loadGameData(); // Load data before full reset
+
+        obstacles = [];
+        score = 0;
+        gameSpeed = 5;
+        player.isDead = true; 
+        isSpacePressed = false;
+        isMenuOpen = false; 
+        // currentLevel keeps its loaded value
+        
+        // Reset challenge counters
+        tallObstaclesGenerated = 0;
+        smallObstaclesSinceTall = 0;
+
+        backgroundColor = defaultBackgroundColor;
+        feedbackText = '';
+        feedbackTimer = 0;
+
+        scoreDisplay.textContent = 'Score: 0';
+        levelDisplay.textContent = `Level: ${currentLevel}`;
+        highScoreDisplay.textContent = `High Score: ${highScore}`;
+        messageBox.classList.add('hidden');
+        mainMenu.classList.add('hidden'); 
+        
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawPlayer();
+    }
+
+    // 5. Main Game Loop
+    function gameLoop() {
+        if (player.isDead || isMenuOpen) {
+            if (isMenuOpen) {
+                 ctx.clearRect(0, 0, canvas.width, canvas.height);
+                 ctx.fillStyle = defaultBackgroundColor;
+                 ctx.fillRect(0, 0, canvas.width, canvas.height);
+                 drawPlayer(); 
+                 drawObstacles(); 
+                 requestAnimationFrame(gameLoop); 
+            }
+            return;
+        }
+
+        // 1. Clear the canvas
+        ctx.fillStyle = backgroundColor;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        if (feedbackTimer <= 0 && backgroundColor !== defaultBackgroundColor) {
+             backgroundColor = defaultBackgroundColor;
+        }
+
+        // 2. Draw the Ground Line
+        ctx.strokeStyle = '#9ca3af'; 
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, canvas.height - 2);
+        ctx.lineTo(canvas.width, canvas.height - 2);
+        ctx.stroke();
+
+        // 3. Update and Draw Game Objects
+        updatePlayer();
+        updateObstacles();
+
+        drawPlayer();
+        drawObstacles();
+
+        // Draw Feedback Text
+        if (feedbackTimer > 0) {
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 36px Inter';
+            ctx.textAlign = 'center';
+            ctx.fillText(feedbackText, canvas.width / 2, canvas.height / 3);
+            feedbackTimer--;
+        }
+
+        // 4. Check for Game Over condition
+        if (checkCollision()) {
+            gameOver();
+        } else {
+            gameLoopInterval = requestAnimationFrame(gameLoop);
+        }
+    }
+    
+    // --- MAIN MENU FUNCTIONS ---
+
+    function drawShapePreview(shapeElement, shapeType) {
+        const previewCanvas = document.createElement('canvas');
+        previewCanvas.width = 60;
+        previewCanvas.height = 60;
+        const p_ctx = previewCanvas.getContext('2d');
+        const size = 50;
+        const offset = 5;
+
+        drawPlayer(p_ctx, size, offset, offset, shapeType); 
+
+        shapeElement.appendChild(previewCanvas);
+    }
+    
+    function createShapeButtons() {
+        shapeOptionsContainer.innerHTML = '';
+        SHAPES.forEach(shapeType => {
+            const button = document.createElement('div');
+            button.className = `shape-button p-2 flex flex-col items-center rounded-lg text-white font-semibold capitalize bg-[#30363d] hover:bg-[#404a55]`;
+            button.dataset.shape = shapeType;
+            button.textContent = shapeType;
+
+            if (player.shape === shapeType) {
+                button.classList.add('selected');
+            }
+
+            drawShapePreview(button, shapeType);
+
+            button.addEventListener('click', () => selectShape(shapeType));
+            shapeOptionsContainer.appendChild(button);
+        });
+    }
+
+    function selectShape(newShape) {
+        player.shape = newShape;
+        saveGameData(); // Save shape selection
+        
+        document.querySelectorAll('.shape-button').forEach(btn => {
+            btn.classList.remove('selected');
+            if (btn.dataset.shape === newShape) {
+                btn.classList.add('selected');
+            }
+        });
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawPlayer();
+        drawObstacles();
+    }
+
+    function openMainMenu() {
+        isMenuOpen = true;
+        mainMenu.classList.remove('hidden');
+        createShapeButtons();
+        levelInput.value = currentLevel; 
+        
+        messageBox.classList.add('hidden'); 
+
+        if (!player.isDead) {
+             gameLoop();
+        }
+    }
+
+    function closeMainMenu() {
+        isMenuOpen = false;
+        mainMenu.classList.add('hidden');
+        if (!player.isDead) {
+            gameLoopInterval = requestAnimationFrame(gameLoop);
+        } else {
+            resetInitialMessage();
+        }
+    }
+    
+    function resetInitialMessage() {
+        resetGame();
+        messageTitle.textContent = 'Welcome to Geometry Jumper! (Press ESC for Menu)';
+        messageText.textContent = `High Score: ${highScore}. Level: ${currentLevel}. Choose your settings, then press SPACE or "Start Game" to begin!`;
+        messageBox.classList.remove('hidden');
+        restartButton.textContent = 'Start Game';
+    }
+
+    // --- EVENT LISTENERS ---
+    
+    document.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+            e.preventDefault();
+            if (isMenuOpen) return;
+            handleJumpAttempt();
+        } else if (e.code === 'Escape') {
+            if (isMenuOpen) {
+                closeMainMenu();
+            } else {
+                openMainMenu();
+            }
+        }
+    });
+
+    startButton.addEventListener('click', () => startGame(currentLevel));
+    restartButton.addEventListener('click', () => startGame(currentLevel));
+    canvas.addEventListener('click', handleJumpAttempt); // Use general handler for click/tap
+    
+    // Menu listeners
+    menuCloseButton.addEventListener('click', closeMainMenu);
+
+    // Level Selection Button Listener
+    levelSelectButton.addEventListener('click', () => {
+        let selectedLevel = parseInt(levelInput.value);
+        if (isNaN(selectedLevel) || selectedLevel < 1 || selectedLevel > 100) {
+            levelInput.value = currentLevel;
+            levelInput.style.borderColor = 'red';
+            setTimeout(() => levelInput.style.borderColor = 'gray', 500);
+            return;
+        }
+        currentLevel = selectedLevel;
+        saveGameData(); // Save selected level
+        startGame(currentLevel);
+    });
+
+    // --- INITIAL SETUP ---
+    window.onload = function() {
+        loadGameData(); // Load any previously saved data first
+        resetGame();
+        resetInitialMessage();
+    };
+
+    // Make game responsive on resize (adjusts canvas size)
+    function resizeCanvas() {
+        const gameContainer = canvas.parentElement;
+        let newWidth = gameContainer.clientWidth * 0.9;
+        let newHeight = newWidth / 2;
+        
+        newWidth = Math.max(300, newWidth);
+        let currentMaxHeight = window.innerHeight * 0.6;
+        newHeight = Math.min(currentMaxHeight, newHeight);
+        newHeight = Math.max(150, newHeight);
+
+        canvas.width = newWidth;
+        canvas.height = newHeight;
+
+        if (player.size < newHeight) {
+            player.y = canvas.height - player.size;
+        }
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawPlayer();
+        drawObstacles();
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+
+</script>
+
+</body>
+</html>
